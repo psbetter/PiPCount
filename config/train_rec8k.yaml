@@ -1,0 +1,285 @@
+paths:
+  train_annotation_file: /home/ps/datasets/REC-8K/train_split_expanded_by_class.json
+  val_annotation_file: /home/ps/datasets/REC-8K/val_split_expanded_by_class.json
+  experiment_log_dir: exp/train_rec8k_pipcount
+  bpe_path: null
+  checkpoint_path: null
+  stage1_checkpoint_path: pretrained/sam3.pt
+trainer:
+  _target_: train.trainer.Trainer
+  skip_saving_ckpts: false
+  empty_gpu_mem_cache_after_eval: true
+  skip_first_val: false
+  skip_resume_previous_val: false
+  save_weights_only: false
+  max_epochs: 30
+  accelerator: cuda
+  seed_value: 123
+  val_epoch_freq: 1
+  visualize_val_every_n_epochs: 99999
+  mode: train
+  gradient_accumulation_steps: 1
+  training_stage: joint_counter_adaptation
+  train_foundation_encoder_lora: true
+  lora_branch_base_lr: 0.001
+  visualize_val_outputs: ["point", "density"]
+  # visualize_val_outputs: []
+  distributed:
+    backend: nccl
+    find_unused_parameters: true
+    gradient_as_bucket_view: true
+  loss:
+    all:
+      _target_: sam3.train.loss.sam3_loss.Sam3LossWrapper
+      normalization: local
+      matcher: null
+      use_o2m_matcher_on_o2m_aux: false
+      loss_fns_find:
+      - _target_: train.loss.losses.PiPCountLoss
+        weight_dict:
+          loss_cls: 1.0
+          loss_point: 0.0002
+          loss_density: 1.0
+        eos_coef: 0.5
+        matcher_cost_class: 1.0
+        matcher_cost_point: 1.0
+        tempture: 1000
+      loss_fn_semantic_seg: null
+      scale_by_find_batch_size: true
+    default:
+      _target_: sam3.train.loss.sam3_loss.DummyLoss
+  data:
+    train:
+      _target_: sam3.train.data.torch_dataset.TorchDataset
+      dataset:
+        _target_: sam3.train.data.rec8k_dataset.Sam3ImageDataset
+        transforms:
+        - _target_: sam3.train.transforms.basic_for_api.RandomSelectAPI
+          p: 0.5
+          transforms1:
+            _target_: sam3.train.transforms.basic_for_api.ComposeAPI
+            transforms:
+            - _target_: sam3.train.transforms.basic_for_api.RandomScaleKeepAspectAPI
+              scale_min: 0.5
+              scale_max: 2.0
+              min_short_side: 256
+              max_long_side: 1500
+              consistent_transform: false
+            - _target_: sam3.train.transforms.basic_for_api.CropOrPadToSizeAPI
+              size: 1008
+              consistent_transform: false
+              random_crop: true
+              random_pad: true
+            - _target_: sam3.train.transforms.basic_for_api.ToTensorAPI
+            - _target_: sam3.train.transforms.basic_for_api.NormalizeAPI
+              mean:
+              - 0.5
+              - 0.5
+              - 0.5
+              std:
+              - 0.5
+              - 0.5
+              - 0.5
+          transforms2:
+            _target_: sam3.train.transforms.basic_for_api.ComposeAPI
+            transforms:
+            - _target_: sam3.train.transforms.basic_for_api.RandomResizeAPI
+              sizes: 1008
+              max_size:
+                _target_: sam3.train.transforms.basic.get_random_resize_max_size
+                size: 1008
+              square: true
+              consistent_transform: false
+            - _target_: sam3.train.transforms.basic_for_api.PadToSizeAPI
+              size: 1008
+              consistent_transform: false
+            - _target_: sam3.train.transforms.basic_for_api.ToTensorAPI
+            - _target_: sam3.train.transforms.basic_for_api.NormalizeAPI
+              mean:
+              - 0.5
+              - 0.5
+              - 0.5
+              std:
+              - 0.5
+              - 0.5
+              - 0.5
+        - _target_: sam3.train.transforms.density.GenerateDensityFromPointsAPI
+          size: 384
+          sigma: 3.0
+          ref_size: 384.0
+        load_segmentation: false
+        max_ann_per_img: 500000
+        multiplier: 1
+        limit_ids: null
+        max_train_queries: 8
+        max_val_queries: 8
+        training: true
+        use_caching: false
+        img_folder: /home/ps/datasets/REC-8K
+        ann_file: /home/ps/datasets/REC-8K/train_split_expanded_by_class.json
+        coco_json_loader:
+          _target_: sam3.train.data.unified_json_loaders.UNIFIED_JSON_FROM_FILE
+          _partial_: true
+          split_file: null
+          split_name: null
+          train_ratio: 0.8
+          split_seed: 123
+          class_name: __auto__
+          prompt_text: __auto__
+      shuffle: true
+      batch_size: 8
+      num_workers: 4
+      pin_memory: true
+      drop_last: true
+      collate_fn:
+        _target_: sam3.train.data.collator.collate_fn_api
+        _partial_: true
+        repeats: 1
+        dict_key: all
+        with_seg_masks: false
+    val:
+      _target_: sam3.train.data.torch_dataset.TorchDataset
+      dataset:
+        _target_: sam3.train.data.rec8k_dataset.Sam3ImageDataset
+        transforms:
+        - _target_: sam3.train.transforms.basic_for_api.ComposeAPI
+          transforms:
+          - _target_: sam3.train.transforms.basic_for_api.RandomResizeAPI
+            sizes: 1008
+            max_size:
+              _target_: sam3.train.transforms.basic.get_random_resize_max_size
+              size: 1008
+            square: true
+            consistent_transform: false
+          - _target_: sam3.train.transforms.basic_for_api.PadToSizeAPI
+            size: 1008
+            consistent_transform: false
+          - _target_: sam3.train.transforms.basic_for_api.ToTensorAPI
+          - _target_: sam3.train.transforms.basic_for_api.NormalizeAPI
+            mean:
+            - 0.5
+            - 0.5
+            - 0.5
+            std:
+            - 0.5
+            - 0.5
+            - 0.5
+        load_segmentation: false
+        max_ann_per_img: 500000
+        multiplier: 1
+        limit_ids: null
+        max_train_queries: 8
+        max_val_queries: 8
+        training: false
+        use_caching: false
+        img_folder: /home/ps/datasets/REC-8K
+        ann_file: /home/ps/datasets/REC-8K/val_split_expanded_by_class.json
+        coco_json_loader:
+          _target_: sam3.train.data.unified_json_loaders.UNIFIED_JSON_FROM_FILE
+          _partial_: true
+          split_file: null
+          split_name: null
+          train_ratio: 0.8
+          split_seed: 123
+          class_name: __auto__
+          prompt_text: __auto__
+      shuffle: false
+      batch_size: 8
+      num_workers: 2
+      pin_memory: true
+      drop_last: false
+      collate_fn:
+        _target_: sam3.train.data.collator.collate_fn_api
+        _partial_: true
+        repeats: 1
+        dict_key: all
+        with_seg_masks: false
+  model:
+    _target_: model.model_builder.build_pipcount_model
+    bpe_path: null
+    device: cpus
+    eval_mode: false
+    checkpoint_path: null
+    load_from_HF: false
+    ref_row: 1
+    ref_line: 1
+    enable_encoder_cross_attn_lora: true
+    encoder_cross_attn_lora_r: 8
+    encoder_cross_attn_lora_alpha: 8
+    encoder_cross_attn_lora_dropout: 0.0
+  meters:
+    val:
+      all:
+        counting:
+          _target_: eval.counting_meter.CountingMeter
+          gather_pred_via_filesys: false
+          deduplicate_by_image_id: false
+          expected_num_records: 9539
+          postprocessor:
+            _target_: eval.postprocessor.PostProcessor
+            use_original_ids: false
+            score_threshold: 0.6
+            use_presence: false
+            to_cpu: true
+            peak_filter_enabled: false
+            tempture: 1000.0
+          detail_records_path: exp/train_rec8k_pipcount/logs/counting_detail_records.json
+  optim:
+    amp:
+      enabled: true
+      amp_dtype: bfloat16
+    optimizer:
+      _target_: torch.optim.AdamW
+      lr: 1.0e-05
+      betas:
+      - 0.9
+      - 0.999
+      eps: 1.0e-08
+      weight_decay: 0.0001
+    gradient_clip:
+      _target_: sam3.train.optim.optimizer.GradientClipper
+      max_norm: 0.1
+      norm_type: 2
+    param_group_modifiers: null
+    options:
+      lr:
+      - scheduler:
+          _target_: sam3.train.optim.schedulers.EpochCosineParamScheduler
+          base_lr: 1.0e-05
+          max_epochs: 30
+          start_epoch: 0
+          end_epoch: 30
+          min_lr_ratio: 0.1
+      weight_decay:
+      - scheduler:
+          _target_: fvcore.common.param_scheduler.ConstantParamScheduler
+          value: 0.0001
+  checkpoint:
+    save_dir: exp/train_rec8k_pipcount/checkpoints
+    save_freq: 1
+    model_weight_initializer: null
+  logging:
+    tensorboard_writer:
+      _target_: sam3.train.utils.logger.make_tensorboard_logger
+      log_dir: exp/train_rec8k_pipcount/tensorboard
+      flush_secs: 120
+      should_log: true
+    wandb_writer: null
+    log_dir: exp/train_rec8k_pipcount/logs/
+    log_freq: 10
+  validate_before_train: false
+launcher:
+  num_nodes: 1
+  gpus_per_node: 8
+  experiment_log_dir: exp/train_rec8k_pipcount
+  multiprocessing_context: forkserver
+submitit:
+  account: null
+  partition: null
+  qos: null
+  timeout_hour: 24
+  use_cluster: false
+  cpus_per_task: 4
+  port_range:
+  - 10000
+  - 65000
