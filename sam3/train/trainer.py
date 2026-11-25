@@ -101,7 +101,7 @@ VISUAL_OUTPUT_ALIASES = {
     "complementary_count_fusion": "ccf",
 }
 VISUAL_OUTPUT_LEGACY_NAMES = {
-    "pdc": "p2p",
+    "point": "point",
     "rsc": "sam3",
     "ccf": "total",
     "density": "density",
@@ -1744,10 +1744,10 @@ class Trainer:
                     save_visual_path = os.path.join(visual_img_dir, f"{class_name.replace(" ", "_").lower()}.png")
                     save_point_visualization(
                         raw_image,
-                        stage_result["raw_pdc_points"],
+                        stage_result["raw_pred_points"],
                         save_visual_path,
                         gt_count=gt_count,
-                        pred_count=int(stage_result["pdc_count"]),
+                        pred_count=int(stage_result["pred_count"]),
                         class_name=class_name,
                         gt_points=gt_point,
                     )
