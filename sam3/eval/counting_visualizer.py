@@ -226,20 +226,53 @@ def save_p2p_visualization(
     pred_count: Optional[int] = None,
     class_name: Optional[str] = None,
     gt_points: Optional[torch.Tensor],
+    prompt_bboxs: Optional[torch.Tensor] = None,
 ) -> None:
     canvas = _to_rgb_image(image)
     draw = ImageDraw.Draw(canvas)
-    _draw_points(draw, _to_point_tuples(p2p_points), color=(220, 32, 32), radius=2)
-    # _draw_stars(draw, _to_point_tuples(gt_points), color=(0, 255, 0), radius=2)
-    _draw_info_panel(
-        draw,
-        canvas,
-        gt_count=gt_count,
-        pred_count=pred_count,
-        class_name=class_name,
-    )
+    if prompt_bboxs is not None and prompt_bboxs.numel() > 0:   # ← 无示例 bbox 就不画
+        _draw_boxes(draw, _to_box_tuples(prompt_bboxs), color=(255, 0, 0), width=3)
+    _draw_points(draw, _to_point_tuples(gt_points), color=(0, 255, 0), radius=4)
+    _draw_points(draw, _to_point_tuples(p2p_points), color=(255, 255, 0), radius=4)
+
+    # _draw_info_panel(
+    #     draw,
+    #     canvas,
+    #     gt_count=gt_count,
+    #     pred_count=pred_count,
+    #     class_name=class_name,
+    # )
     _save_image(canvas, output_path)
 
+def save_viusal_prompt_visualization(
+    image: Image.Image,
+    p2p_points: Optional[torch.Tensor],
+    output_path: str,
+    *,
+    gt_count: Optional[int] = None,
+    pred_count: Optional[int] = None,
+    class_name: Optional[str] = None,
+    gt_points: Optional[torch.Tensor],
+    prompt_bboxs: Optional[torch.Tensor] = None,
+    white_alpha: float = 0.6,
+) -> None:
+    canvas = _to_rgb_image(image)
+
+    has_bbox = prompt_bboxs is not None and prompt_bboxs.numel() > 0
+
+    # 在整幅图像上叠加一层白色半透明蒙版：保留图像轮廓，弱化背景，突出 bbox。
+    if has_bbox:
+        white_layer = Image.new("RGB", canvas.size, (255, 255, 255))
+        canvas = Image.blend(canvas, white_layer, alpha=white_alpha)
+
+    # 注意：blend 会生成新图，所以必须在 blend 之后重建 Draw 对象。
+    draw = ImageDraw.Draw(canvas)
+
+    if has_bbox:
+        # 只画 prompt bbox，红色框。
+        _draw_boxes(draw, _to_box_tuples(prompt_bboxs), color=(255, 0, 0), width=3)
+
+    _save_image(canvas, output_path)
 
 def save_sam3_visualization(
     image: Image.Image,
@@ -350,10 +383,10 @@ def save_density_visualization(
         for channel in range(3)
     ], axis=-1).astype(np.uint8)
     canvas = Image.blend(canvas, Image.fromarray(heatmap), alpha)
-    _draw_info_panel(
-        ImageDraw.Draw(canvas), canvas,
-        gt_count=gt_count, pred_count=pred_count, class_name=class_name,
-    )
+    # _draw_info_panel(
+    #     ImageDraw.Draw(canvas), canvas,
+    #     gt_count=gt_count, pred_count=pred_count, class_name=class_name,
+    # )
     _save_image(canvas, output_path)
 
 

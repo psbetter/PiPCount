@@ -2,6 +2,7 @@ import json
 import logging
 from pathlib import Path, PurePosixPath
 from typing import Dict, Iterable, List, Optional, Tuple
+import random
 
 from PIL import Image as PILImage
 
@@ -79,6 +80,11 @@ class UNIFIED_JSON_FROM_FILE:
         split_seed=123,
         class_name="cars",
         prompt_text=None,
+        num_examples=3,
+        random_sample_examples=True,
+        drop_exemplar_prob=0.0,
+        drop_text_prob=0.0,
+        dummy_text="visual",
     ):
         self.annotation_file = str(annotation_file)
         self.dataset_root = _infer_dataset_root(self.annotation_file)
@@ -96,6 +102,12 @@ class UNIFIED_JSON_FROM_FILE:
         self.auto_prompt_text = prompt_text_value in {None, "", "__auto__", "auto", "dynamic"}
         self.class_name = None if self.auto_class_name else class_name_text
         self.prompt_text = None if self.auto_prompt_text else prompt_text_value
+
+        self.num_examples = int(num_examples)
+        self.random_sample_examples = bool(random_sample_examples)
+        self.drop_exemplar_prob = float(drop_exemplar_prob)
+        self.drop_text_prob = float(drop_text_prob)
+        self.dummy_text = dummy_text if dummy_text else "visual"
         ## 新添代码
 
         with open(self.annotation_file, "r", encoding="utf-8") as f:
@@ -129,10 +141,10 @@ class UNIFIED_JSON_FROM_FILE:
             )
             cls_annotation = annotation[selected_class_name]
             points = cls_annotation.get("point", None)
-            if points is None:
-                raise ValueError(
-                    f"Sample {record_key} is missing mandatory point annotations for class_name={selected_class_name!r}"
-                )
+            # if points is None:
+            #     raise ValueError(
+            #         f"Sample {record_key} is missing mandatory point annotations for class_name={selected_class_name!r}"
+            #     )
 
             boxes = cls_annotation.get("bbox", [])
             if boxes is None:
@@ -149,12 +161,31 @@ class UNIFIED_JSON_FROM_FILE:
                 boxes = []
             ## 新添代码
 
+            ## 新添代码
+            # 若 point 缺失（None），用 bbox 的中心点补全 point，使该样本退化为
+            # “检测框中心点监督”。仅当 bbox 非空时才能推导；point 与 bbox 都缺失才报错。
+            if points is None:
+                if len(boxes) == 0:
+                    raise ValueError(
+                        f"Sample {record_key} has no point annotations and no bbox "
+                        f"for class_name={selected_class_name!r}; cannot derive points from bbox centers."
+                    )
+                points = [
+                    [(box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0]
+                    for box in boxes
+                ]
+            ## 新添代码
+
             if len(boxes) not in (0, len(points)):
                 raise ValueError(
                     "Unified counting contract requires bbox to be either empty "
                     f"or aligned with point. Got {len(points)} points and {len(boxes)} boxes "
                     f"for sample {record_key}."
                 )
+
+            box_examples = cls_annotation.get("box_examples", [])
+            if box_examples is None:
+                box_examples = []
 
             # CLOC JSON stores image_path relative to the dataset root, while older
             # local experiments sometimes used absolute paths. Resolve once here so
@@ -174,6 +205,7 @@ class UNIFIED_JSON_FROM_FILE:
                 "class_name": selected_class_name,
                 "points": points,
                 "boxes": boxes,
+                "box_examples": box_examples,
                 "image_from": record.get("image_from", ""),
             }
             all_records.append(record_data)
@@ -405,6 +437,47 @@ class UNIFIED_JSON_FROM_FILE:
         query["object_ids_output"] = [ann["id"] for ann in annotations]
 
         query["target_class_name"] = class_name
+
+        ## 新添代码
+        # few-shot counting：把 visual exemplars（绝对 xyxy）转成 SAM3 约定的
+        # 归一化 xywh，并作为正向 box prompt 注入 query。
+        # fsc147_dataset.load_queries 会据此构造 FindQueryLoaded.input_bbox，
+        # 最终由 geometry_encoder 编码为几何 prompt。
+        # box_examples = record.get("box_examples", []) or []
+        # if len(box_examples) > self.num_examples:
+        #     if self.random_sample_examples:
+        #         box_examples = random.sample(box_examples, self.num_examples)  # 超 3 个随机抽 3
+        #     else:
+        #         box_examples = box_examples[: self.num_examples]               # 固定取前 3
+        # CountGD++ 逐样本条件丢弃：先丢 exemplar（→ text-only）；未丢时再丢 text
+        # （→ exemplar-only）；否则 both。互斥，保证至少保留一个模态。
+        drop_exemplars = random.random() < self.drop_exemplar_prob
+        drop_text = (
+            (not drop_exemplars)
+            and (self.drop_text_prob > 0.0)
+            and (random.random() < self.drop_text_prob)
+        )
+        if drop_text:
+            query["query_text"] = self.dummy_text  # 无信息占位，只能靠 exemplar
+
+        box_examples = record.get("box_examples", []) or []
+        if drop_exemplars:
+            box_examples = []                      # 丢弃 exemplar，只能靠 text
+        elif len(box_examples) > self.num_examples:
+            box_examples = box_examples[: self.num_examples]
+        if box_examples:
+            normalized_examples = []
+            for box_xyxy in box_examples:
+                normalized_box, _ = self._xyxy_to_normalized_xywh(
+                    box_xyxy,
+                    image_width=width,
+                    image_height=height,
+                )
+                normalized_examples.append(normalized_box)
+            
+            query["input_box"] = normalized_examples
+            query["input_box_label"] = [1] * len(normalized_examples)
+        ## 新添代码
 
         return [query], annotations
 

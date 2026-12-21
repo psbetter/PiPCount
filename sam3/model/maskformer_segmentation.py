@@ -380,7 +380,16 @@ class UniversalSegmentationHead(SegmentationHead):
             )
 
         #### get density features
-        vis_feat_sizes = [x.shape[-2:] for x in backbone_feats] 
+        # 多帧时 backbone_feats 含整段 clip 的 B*N 帧，而 encoder 只有当前 stage 的 B 帧；
+        # 先按 image_ids 选出当前 stage 的帧，使 density 的 vis_feats 与 vl_sim_feats 批量一致。
+        # device = backbone_feats[0].device
+        # image_ids_sel = image_ids.to(device)
+        # backbone_feats_sel = [feat[image_ids_sel] for feat in backbone_feats]
+        # local_image_ids = torch.arange(
+        #     len(image_ids_sel), device=device, dtype=image_ids_sel.dtype
+        # )
+
+        vis_feat_sizes = [x.shape[-2:] for x in backbone_feats]
         img_feats = [x.flatten(2).permute(2, 0, 1) for x in backbone_feats]
         vis_feats = self._get_multi_scale_features(img_feats, vis_feat_sizes)
         vl_sim_feats = self._get_multi_scale_features(out["encoder_hidden_states"], out["prev_encoder_out"]["spatial_shapes"])
@@ -392,7 +401,6 @@ class UniversalSegmentationHead(SegmentationHead):
         ####
 
         pixel_embed = self._embed_pixels(
-            # backbone_feats=backbone_feats,
             backbone_feats=den_feats,
             image_ids=image_ids,
             encoder_hidden_states=encoder_hidden_states,

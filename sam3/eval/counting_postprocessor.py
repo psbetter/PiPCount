@@ -284,7 +284,7 @@ class PostProcessor(nn.Module):
                 "removed_pred_points": removed_pred_points,
                 "kept_pred_scores": fused["kept_pred_scores"],
                 "removed_pred_scores": fused["removed_pred_scores"],
-                "pred_count_density": 0 if density is None else (density / self.tempture).sum(),
+                "pred_count_density": 0.0 if density is None else (density / self.tempture).sum(),
                 "density": None if density is None else density / self.tempture,
             }
             result.update(self._compute_score_stats(pred_scores_list[batch_idx]))

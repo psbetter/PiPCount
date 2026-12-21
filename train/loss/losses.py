@@ -31,7 +31,7 @@ def _get_pred_image_size(outputs):
     )
 
 
-class ScaleAwareHungarianMatcher(torch.nn.Module):
+class SpacingAwareHungarianMatcher(torch.nn.Module):
     """Basic Hungarian + scale-normalized distance (kNN scale only).
 
     ``C = cost_point * ||p_hat_i - p_j|| / s_j - cost_class * p_i[label_j]``
@@ -126,6 +126,64 @@ class ScaleAwareHungarianMatcher(torch.nn.Module):
         return indices
 
 
+class HungarianMatcher(torch.nn.Module):
+
+    def __init__(self, cost_class: float = 1.0, cost_point: float = 1.0):
+        super().__init__()
+        self.cost_class = float(cost_class)
+        self.cost_point = float(cost_point)
+        self.last_unmatched_gt_before_repair = []
+        self.last_unmatched_gt_before_repair_avg = 0.0
+        assert self.cost_class != 0 or self.cost_point != 0, "all costs cant be 0"
+
+    @torch.no_grad()
+    def forward(self, outputs, targets):
+        pred_logits_all = _get_pred_logits(outputs)
+        pred_points_all = _get_pred_points(outputs)
+        bs, num_queries = pred_logits_all.shape[:2]
+        indices = []
+        unmatched_before_repair_per_batch = []
+
+        for b in range(bs):
+            pred_logits = pred_logits_all[b]
+            pred_points = pred_points_all[b]
+            tgt_labels = targets[b]["labels"]
+            tgt_points = targets[b]["point"]
+
+            num_pred = int(num_queries)
+            num_gt = int(tgt_points.shape[0])
+
+            if num_pred == 0 or num_gt == 0:
+                unmatched_before_repair_per_batch.append(float(num_gt))
+                indices.append(
+                    (
+                        torch.empty(0, dtype=torch.int64),
+                        torch.empty(0, dtype=torch.int64),
+                    )
+                )
+                continue
+
+            out_prob = pred_logits.softmax(-1)
+            cost_class = -out_prob[:, tgt_labels]
+            cost_point = torch.cdist(pred_points, tgt_points, p=2)
+            cost = self.cost_point * cost_point + self.cost_class * cost_class
+            row_ind, col_ind = linear_sum_assignment(cost.cpu().numpy())
+            unmatched_before_repair_per_batch.append(float(num_gt - len(col_ind)))
+            indices.append(
+                (
+                    torch.as_tensor(row_ind, dtype=torch.int64),
+                    torch.as_tensor(col_ind, dtype=torch.int64),
+                )
+            )
+
+        self.last_unmatched_gt_before_repair = unmatched_before_repair_per_batch
+        self.last_unmatched_gt_before_repair_avg = (
+            float(np.mean(unmatched_before_repair_per_batch))
+            if unmatched_before_repair_per_batch
+            else 0.0
+        )
+        return indices
+
 
 class PiPCountLoss(LossWithWeights):
     def __init__(
@@ -140,7 +198,7 @@ class PiPCountLoss(LossWithWeights):
         super().__init__(weight_dict, compute_aux, supports_o2m_loss=False)
         self.eos_coef = eos_coef
 
-        self.matcher = ScaleAwareHungarianMatcher(
+        self.matcher = SpacingAwareHungarianMatcher(
             cost_class=matcher_cost_class,
             cost_point=matcher_cost_point,
         )
@@ -273,9 +331,6 @@ class PiPCountLoss(LossWithWeights):
         )
         pred_targets = self._build_pred_targets(outputs, targets)
         pred_indices = self.matcher(outputs, pred_targets)
-        # unmatched_before_repair_avg = _get_pred_logits(outputs).new_tensor(
-        #     float(getattr(self.matcher, "last_unmatched_gt_before_repair_avg", 0.0))
-        # )
         loss_ce, loss_ce_pos, loss_ce_neg = self._loss_labels(
             outputs, pred_targets, pred_indices
         )
@@ -288,9 +343,6 @@ class PiPCountLoss(LossWithWeights):
         return {
             "loss_cls": loss_ce,
             "loss_point": loss_point,
-            # "pred_cls_pos": loss_ce_pos,
-            # "pred_cls_neg": loss_ce_neg,
-            # "pred_unmatched_gt_before_repair": unmatched_before_repair_avg,
             "loss_density": loss_density,
         }
 

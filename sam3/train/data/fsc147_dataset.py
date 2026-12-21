@@ -485,7 +485,7 @@ class CustomCocoDetectionAPI(VisionDataset):
                     # query_type=qtype,
                     query_text=(
                         query["query_text"] if query["query_text"] is not None else ""
-                        # query["query_text"].replace('the ','') + '.' if query["query_text"] is not None else ""
+                        # query["query_text"].replace('the ','') if query["query_text"] is not None else ""
                     ),
                     image_id=id2index_img[query["image_id"]],
                     input_bbox=bbox,

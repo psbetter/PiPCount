@@ -1,28 +1,28 @@
 paths:
-  train_annotation_file: /home/ps/datasets/FSC-147/test_split_expanded_by_class.json
-  val_annotation_file: /home/ps/datasets/FSC-147/test_split_expanded_by_class.json
-  experiment_log_dir: exp/test_fsc147_pipcount
+  train_annotation_file: /home/ps/datasets/FSC-147/train_fsc147.json
+  val_annotation_file: /home/ps/datasets/FSC-147/val_fsc147.json
+  experiment_log_dir: exp/train_fsc147_multi_prompt
   bpe_path: null
   checkpoint_path: null
-  stage1_checkpoint_path: checkpoints/pipcount_fsc147.pt
+  stage1_checkpoint_path: pretrained/sam3.pt
 trainer:
   _target_: train.trainer.Trainer
-  skip_saving_ckpts: true
+  skip_saving_ckpts: false
   empty_gpu_mem_cache_after_eval: true
   skip_first_val: false
-  save_weights_only: true
-  max_epochs: 1
+  skip_resume_previous_val: false
+  save_weights_only: false
+  max_epochs: 30
   accelerator: cuda
   seed_value: 123
   val_epoch_freq: 1
-  visualize_val_every_n_epochs: 999
-  mode: val
+  visualize_val_every_n_epochs: 99999
+  mode: train
   gradient_accumulation_steps: 1
   training_stage: joint_counter_adaptation
   train_foundation_encoder_lora: true
   lora_branch_base_lr: 0.001
-  # visualize_val_outputs: ["point", "density"]
-  visualize_val_outputs: []
+  visualize_val_outputs: ["point", "density"]
   distributed:
     backend: nccl
     find_unused_parameters: true
@@ -32,7 +32,7 @@ trainer:
       _target_: sam3.train.loss.sam3_loss.Sam3LossWrapper
       normalization: local
       matcher: null
-      use_o2m_matcher_on_o2m_aux: true
+      use_o2m_matcher_on_o2m_aux: false
       loss_fns_find:
       - _target_: train.loss.losses.PiPCountLoss
         weight_dict:
@@ -102,6 +102,10 @@ trainer:
               - 0.5
               - 0.5
               - 0.5
+        - _target_: sam3.train.transforms.density.GenerateDensityFromPointsAPI
+          size: 384
+          sigma: 3.0
+          ref_size: 384.0
         load_segmentation: false
         max_ann_per_img: 500000
         multiplier: 1
@@ -110,8 +114,8 @@ trainer:
         max_val_queries: 8
         training: true
         use_caching: false
-        img_folder: /home/ps/datasets/FSC-147/
-        ann_file: /home/ps/datasets/FSC-147/train_split_expanded_by_class.json
+        img_folder: /home/ps/datasets/FSC-147
+        ann_file: /home/ps/datasets/FSC-147/train_fsc147.json
         coco_json_loader:
           _target_: sam3.train.data.unified_json_loaders.UNIFIED_JSON_FROM_FILE
           _partial_: true
@@ -121,8 +125,12 @@ trainer:
           split_seed: 123
           class_name: __auto__
           prompt_text: __auto__
+          num_examples: 3
+          random_sample_examples: false
+          drop_exemplar_prob: 0.1
+          drop_text_prob: 0.1
       shuffle: true
-      batch_size: 18
+      batch_size: 8
       num_workers: 4
       pin_memory: true
       drop_last: true
@@ -167,8 +175,8 @@ trainer:
         max_val_queries: 8
         training: false
         use_caching: false
-        img_folder: /home/ps/datasets/FSC-147/
-        ann_file: /home/ps/datasets/FSC-147/test_split_expanded_by_class.json
+        img_folder: /home/ps/datasets/FSC-147
+        ann_file: /home/ps/datasets/FSC-147/val_fsc147.json
         coco_json_loader:
           _target_: sam3.train.data.unified_json_loaders.UNIFIED_JSON_FROM_FILE
           _partial_: true
@@ -178,8 +186,10 @@ trainer:
           split_seed: 123
           class_name: __auto__
           prompt_text: __auto__
+          num_examples: 3
+          random_sample_examples: false
       shuffle: false
-      batch_size: 4
+      batch_size: 8
       num_workers: 2
       pin_memory: true
       drop_last: false
@@ -202,6 +212,7 @@ trainer:
     encoder_cross_attn_lora_r: 8
     encoder_cross_attn_lora_alpha: 8
     encoder_cross_attn_lora_dropout: 0.0
+    task_setup: all # tgc, fsc, all
   meters:
     val:
       all:
@@ -216,11 +227,9 @@ trainer:
             score_threshold: 0.4
             use_presence: false
             to_cpu: true
-            peak_filter_enabled: false
+            peak_filter_enabled: true
             tempture: 1000.0
-          detail_records_path: exp/test_fsc147_pipcount/predictions.json
-          include_points: true
-          include_scores: true
+          detail_records_path: exp/train_fsc147_multi_prompt/logs/counting_detail_records.json
   optim:
     amp:
       enabled: true
@@ -252,34 +261,23 @@ trainer:
           _target_: fvcore.common.param_scheduler.ConstantParamScheduler
           value: 0.0001
   checkpoint:
-    save_dir: exp/test_fsc147_pipcount/checkpoints
-    save_freq: 0
-    model_weight_initializer:
-      _target_: sam3.train.utils.checkpoint_utils.ModelOnlyCheckpointInitializer
-      checkpoint_path: checkpoints/pipcount_fsc147.pt
-      strict: true
-    resume_from: null
+    save_dir: exp/train_fsc147_multi_prompt/checkpoints
+    save_freq: 1
+    model_weight_initializer: null
   logging:
     tensorboard_writer:
       _target_: sam3.train.utils.logger.make_tensorboard_logger
-      log_dir: exp/test_fsc147_pipcount/tensorboard
+      log_dir: exp/train_fsc147_multi_prompt/tensorboard
       flush_secs: 120
-      should_log: false
+      should_log: true
     wandb_writer: null
-    log_dir: exp/test_fsc147_pipcount
+    log_dir: exp/train_fsc147_multi_prompt/logs/
     log_freq: 10
-    file_log_prefixes:
-    - EXPERIMENT_START
-    - Loading pretrained checkpoint
-    - VAL_SUMMARY
-    write_val_stats: false
   validate_before_train: false
-  val_epoch_override: 20
 launcher:
   num_nodes: 1
-  gpus_per_node: 6
-  experiment_log_dir: exp/test_fsc147_pipcount
-  save_config_files: false
+  gpus_per_node: 8
+  experiment_log_dir: exp/train_fsc147_multi_prompt
   multiprocessing_context: forkserver
 submitit:
   account: null

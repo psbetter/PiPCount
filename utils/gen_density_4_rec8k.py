@@ -78,7 +78,7 @@ def generate_rec8k_density_maps(data_path, crop_size=384):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description="REC-8K Density Map Generator")
-    parser.add_argument('--data_path', type=str, default="/home/pengshun/datasets/REC-8K", help="REC-8K root dir")
+    parser.add_argument('--data_path', type=str, default="/home/ps/datasets/REC-8K", help="REC-8K root dir")
     parser.add_argument('--crop_size', type=int, default=384, help="size for density maps")
     
     args = parser.parse_args()

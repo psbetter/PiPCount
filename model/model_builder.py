@@ -18,6 +18,7 @@ def build_pipcount_model(
     encoder_cross_attn_lora_r=8,
     encoder_cross_attn_lora_alpha=8,
     encoder_cross_attn_lora_dropout=0.0,
+    task_setup="tgc",
 ):
     """Build PiPCount
 
@@ -38,6 +39,7 @@ def build_pipcount_model(
         encoder_cross_attn_lora_r=encoder_cross_attn_lora_r,
         encoder_cross_attn_lora_alpha=encoder_cross_attn_lora_alpha,
         encoder_cross_attn_lora_dropout=encoder_cross_attn_lora_dropout,
+        task_setup=task_setup,
     )
 
 

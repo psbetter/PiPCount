@@ -8,6 +8,8 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import torch
+import torchvision
+import torch.nn.functional as F
 
 from sam3.model.model_misc import SAM3Output
 
@@ -91,14 +93,19 @@ class Sam3Image(torch.nn.Module):
         separate_scorer_for_instance: bool = False,
         num_interactive_steps_val: int = 0,
         inst_interactive_predictor: SAM3InteractiveImagePredictor = None,
+        task_setup="tgc",
         **kwargs,
     ):
         super().__init__()
+        self.task_setup = task_setup
         self.backbone = backbone
         self.geometry_encoder = input_geometry_encoder
         self.transformer = transformer
         self.hidden_dim = transformer.d_model
         self.num_feature_levels = num_feature_levels
+        #self.exemplar_fusion = torch.nn.Conv2d(
+        #    self.hidden_dim * 3, self.hidden_dim, kernel_size=1
+        #)
         self.segmentation_head = segmentation_head
         if pdc_branch is None:
             pdc_branch = p2p_branch
@@ -209,6 +216,92 @@ class Sam3Image(torch.nn.Module):
         }
         assert "backbone_fpn" in backbone_out
         return self._get_img_feats(backbone_out, img_ids=img_ids)
+    
+    def _fuse_multiscale_feats(self, backbone_fpn, fusion_size):
+        """Fuse multi-scale FPN levels (CountGD++-style) into one feature map.
+        ``backbone_fpn`` is a list of ``(B, C, H_i, W_i)`` tensors ordered from
+        highest to lowest resolution. Each level is resized to ``fusion_size``,
+        concatenated along the channel dimension and projected back to
+        ``hidden_dim`` with a 1x1 convolution.
+        """
+        assert (
+            len(backbone_fpn) * self.hidden_dim == self.exemplar_fusion.in_channels
+        ), (
+            f"exemplar_fusion expects {self.exemplar_fusion.in_channels} input "
+            f"channels, got {len(backbone_fpn)} levels x {self.hidden_dim}."
+        )
+        fh, fw = fusion_size
+        resized = []
+        for feat in backbone_fpn:
+            if feat.shape[-2] != fh or feat.shape[-1] != fw:
+                feat = F.interpolate(
+                    feat, size=(fh, fw), mode="bilinear", align_corners=False
+                )
+            resized.append(feat)
+        fused = torch.cat(resized, dim=1)  # (B, C * num_levels, fh, fw)
+        return self.exemplar_fusion(fused)  # (B, C, fh, fw)
+
+
+    def _encode_visual_exemplar_boxes(
+        self,
+        geometric_prompt: Prompt,
+        backbone_fpn,
+        fusion_size=(144, 144),
+        roi_size: int = 1,
+    ):
+        """Encode visual exemplar boxes as prompt tokens via RoIAlign.
+
+        CountGD++-style: instead of the learned ``geometry_encoder``, we crop the
+        lowest-resolution visual feature map directly with RoIAlign and use the
+        pooled feature as one token per exemplar. The caller concatenates these
+        tokens with the text tokens.
+
+        Args:
+            geometric_prompt: ``Prompt`` whose ``box_embeddings``
+                (N_boxes x B x 4, normalized CxCyWH) and ``box_mask``
+                (B x N_boxes) are used.
+            img_feats: list of seq-first visual features; ``img_feats[-1]`` is the
+                lowest-resolution map with shape (H*W, B, C).
+            vis_feat_sizes: list of (H, W) spatial sizes matching ``img_feats``.
+            roi_size: RoIAlign output size. ``1`` yields one 256-dim token per box.
+
+        Returns:
+            geo_feats: (N_boxes, B, C) seq-first exemplar tokens.
+            geo_masks: (B, N_boxes) bool mask, True means padded/ignored.
+        """
+        feats = self._fuse_multiscale_feats(backbone_fpn, fusion_size)  # (B, C, FH, FW)
+        B, C, FH, FW = feats.shape
+
+        boxes = geometric_prompt.box_embeddings  # (N_boxes, B, 4) CxCyWH
+        boxes_mask = geometric_prompt.box_mask  # (B, N_boxes)
+
+        if boxes is None or boxes.shape[0] == 0:
+            return feats.new_zeros((0, B, C)), boxes_mask
+
+        # CxCyWH -> xyxy, then denormalize to feature-map pixel coordinates.
+        boxes_xyxy = box_cxcywh_to_xyxy(boxes)  # (N_boxes, B, 4)
+        scale = boxes_xyxy.new_tensor([FW, FH, FW, FH]).view(1, 1, 4)
+        boxes_xyxy = boxes_xyxy * scale
+
+        # seq-first (H*W, B, C) -> (B, C, H, W).
+        # feats = seq_first.permute(1, 2, 0).view(B, C, H, W)
+
+        # RoIAlign accepts a list of (K_i, 4) boxes, one tensor per batch image.
+        rois = boxes_xyxy.float().transpose(0, 1).unbind(0)  # list[B] of (N_boxes, 4)
+        sampled = torchvision.ops.roi_align(
+            feats.float(), rois, output_size=roi_size, spatial_scale=1.0, aligned=True
+        )  # (B * N_boxes, C, roi_size, roi_size)
+
+        # -> one token per box: (N_boxes, B, C) seq-first.
+        sampled = sampled.view(B, boxes.shape[0], C, roi_size, roi_size)
+        geo_feats = sampled.mean(dim=(-2, -1)).permute(1, 0, 2).to(feats.dtype)
+
+        # Zero out padded (degenerate) boxes so their RoIAlign values never leak
+        # NaN/Inf into later dot-product scoring despite the attention mask.
+        valid = (~boxes_mask).transpose(0, 1).unsqueeze(-1).to(geo_feats.dtype)
+        geo_feats = geo_feats * valid
+
+        return geo_feats, boxes_mask
 
     def _encode_prompt(
         self,
@@ -229,6 +322,7 @@ class Sam3Image(torch.nn.Module):
         feat_tuple = self._get_img_feats(backbone_out, find_input.img_ids)
         backbone_out, img_feats, img_pos_embeds, vis_feat_sizes = feat_tuple
 
+
         if prev_mask_pred is not None:
             img_feats = [img_feats[-1] + prev_mask_pred]
         # Encode geometry
@@ -238,21 +332,31 @@ class Sam3Image(torch.nn.Module):
             img_sizes=vis_feat_sizes,
             img_pos_embeds=img_pos_embeds,
         )
-        if visual_prompt_embed is None:
-            visual_prompt_embed = torch.zeros(
-                (0, *geo_feats.shape[1:]), device=geo_feats.device
-            )
-            visual_prompt_mask = torch.zeros(
-                (*geo_masks.shape[:-1], 0),
-                device=geo_masks.device,
-                dtype=geo_masks.dtype,
-            )
-        if encode_text:
-            prompt = torch.cat([txt_feats, geo_feats, visual_prompt_embed], dim=0)
-            prompt_mask = torch.cat([txt_masks, geo_masks, visual_prompt_mask], dim=1)
-        else:
-            prompt = torch.cat([geo_feats, visual_prompt_embed], dim=0)
-            prompt_mask = torch.cat([geo_masks, visual_prompt_mask], dim=1)
+        # if visual_prompt_embed is None:
+        #     visual_prompt_embed = torch.zeros(
+        #         (0, *geo_feats.shape[1:]), device=geo_feats.device
+        #     )
+        #     visual_prompt_mask = torch.zeros(
+        #         (*geo_masks.shape[:-1], 0),
+        #         device=geo_masks.device,
+        #         dtype=geo_masks.dtype,
+        #     )
+        # if encode_text:
+        #     prompt = torch.cat([txt_feats, geo_feats, visual_prompt_embed], dim=0)
+        #     prompt_mask = torch.cat([txt_masks, geo_masks, visual_prompt_mask], dim=1)
+        # else:
+        #     prompt = torch.cat([geo_feats, visual_prompt_embed], dim=0)
+        #     prompt_mask = torch.cat([geo_masks, visual_prompt_mask], dim=1)
+
+        if self.task_setup == "all":
+            prompt = torch.cat([txt_feats, geo_feats], dim=0)
+            prompt_mask = torch.cat([txt_masks, geo_masks], dim=1)
+        elif self.task_setup == "fsc":
+            prompt = torch.cat([geo_feats], dim=0)
+            prompt_mask = torch.cat([geo_masks], dim=1)
+        else:  # tgc
+            prompt = torch.cat([txt_feats, geo_feats], dim=0)
+            prompt_mask = torch.cat([txt_masks, geo_masks], dim=1)
         return prompt, prompt_mask, backbone_out
 
     def _run_encoder(

@@ -931,6 +931,10 @@ class DINOv3(nn.Module):
         # self.intermediate_layer_idx = (4, 11, 17, 23)
         # self.backbone = model.visual_model.backbone
         # del model
+
+        print(
+            f"Loaded {dino_ckpt}"
+        )
         
         self.return_interm_layers = return_interm_layers
         

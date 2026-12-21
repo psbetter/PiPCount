@@ -2,9 +2,9 @@
 set -euo pipefail
 
 # Example:
-#   CUDA_VISIBLE_DEVICES=0,1 NUM_GPUS=2 CONFIG_PATH="config/test_fsc147.yaml" bash test.sh
+#   CUDA_VISIBLE_DEVICES=0,1,2,3 NUM_GPUS=4 bash test.sh
 
-CONFIG_PATH="${CONFIG_PATH:-config/test_fsc147.yaml}"
+CONFIG_PATH="${CONFIG_PATH:-config/dinov3_test_cloc.yaml}"
 NUM_GPUS="${NUM_GPUS:-1}"
 
 PYTHONPATH="$(pwd):${PYTHONPATH:-}" \

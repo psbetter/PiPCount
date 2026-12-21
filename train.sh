@@ -2,9 +2,9 @@
 set -euo pipefail
 
 # Example:
-#   CUDA_VISIBLE_DEVICES=0,1 NUM_GPUS=2 CONFIG_PATH="config/train_fsc147.yaml" bash train.sh
+#   SAM3_STAGE1_CHECKPOINT_PATH_OVERRIDE="/home/pengshun/count-anything-main/pretrained/sam3.pt" CUDA_VISIBLE_DEVICES=0,1,2,3 NUM_GPUS=4 bash train.sh
 
-CONFIG_PATH="${CONFIG_PATH:-config/train_fsc147.yaml}"
+CONFIG_PATH="${CONFIG_PATH:-config/cam_train_cloc.yaml}"
 NUM_GPUS="${NUM_GPUS:-1}"
 
 PYTHONPATH="$(pwd):${PYTHONPATH:-}" \

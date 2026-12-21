@@ -23,9 +23,12 @@ import torch.nn as nn
 from hydra.utils import instantiate
 from iopath.common.file_io import g_pathmgr
 
+from sam3.model.box_ops import box_cxcywh_to_xyxy
+
 from sam3.eval.counting_visualizer import (
     save_point_visualization,
     save_density_visualization,
+    save_viusal_prompt_visualization,
 )
 from sam3.model.data_misc import BatchedDatapoint
 from sam3.model.model_misc import SAM3Output
@@ -61,6 +64,103 @@ from sam3.train.utils.train_utils import (
     setup_distributed_backend,
 )
 
+def _normalized_gt_points_to_original(
+    points_norm: torch.Tensor,
+    *,
+    processed_size,
+    original_size,
+    scale_xy,
+    offset_xy,
+) -> torch.Tensor:
+    """把 GT 点从「处理图像上的归一化 [0,1]」转成「原图像素坐标」。
+
+    points_norm: [N, 2] 的 (x, y) 归一化坐标。
+    processed_size: (H, W) 处理后图像尺寸。
+    original_size:  (H, W) 原始图像尺寸。
+    scale_xy/offset_xy: 元数据仿射, 满足 processed_xy = raw_xy * scale + offset。
+    """
+    if points_norm is None or points_norm.numel() == 0:
+        return points_norm
+
+    proc_h, proc_w = int(processed_size[0]), int(processed_size[1])
+    orig_h, orig_w = int(original_size[0]), int(original_size[1])
+
+    # 步骤一: 归一化 [0,1] -> 处理图像素坐标
+    points = points_norm.detach().to(torch.float32)
+    points = points * points.new_tensor((float(proc_w), float(proc_h)))
+
+    if scale_xy is not None and offset_xy is not None:
+        # 步骤二: 处理图像素坐标 -> 原图像素坐标 (反仿射)
+        scale = scale_xy.detach().to(points).to(torch.float32).view(2)
+        offset = offset_xy.detach().to(points).to(torch.float32).view(2)
+        safe_scale = torch.where(scale.abs() < 1e-6, torch.ones_like(scale), scale)
+        points = (points - offset) / safe_scale
+    else:
+        # 无元数据时退化为直接按原图尺寸反归一化
+        points = points_norm.detach().to(torch.float32)
+        points = points * points.new_tensor((float(orig_w), float(orig_h)))
+
+    max_x = max(float(orig_w) - 1.0, 0.0)
+    max_y = max(float(orig_h) - 1.0, 0.0)
+    points = points.clone()
+    points[..., 0].clamp_(min=0.0, max=max_x)
+    points[..., 1].clamp_(min=0.0, max=max_y)
+    return points
+
+def _normalized_gt_boxes_to_original(
+    boxes_norm: torch.Tensor,
+    *,
+    valid_mask: Optional[torch.Tensor] = None,
+    processed_size,
+    original_size,
+    scale_xy,
+    offset_xy,
+) -> torch.Tensor:
+    """把 bbox 从「处理图像上的归一化 CxCyWH [0,1]」转成「原图像素坐标 xyxy」。
+
+    boxes_norm: [N, 4] 的 (cx, cy, w, h) 归一化坐标。
+    valid_mask: [N] 的 bool，True 表示该框有效（False 为零占位/padding）。
+               过滤后若为空，直接返回空张量，调用侧据此不绘制 bbox。
+    """
+    if boxes_norm is None or boxes_norm.numel() == 0:
+        return boxes_norm
+
+    boxes = boxes_norm.detach().to(torch.float32)
+    if valid_mask is not None:
+        boxes = boxes[valid_mask.detach().to(torch.bool)]
+    if boxes.numel() == 0:
+        return boxes
+
+    proc_h, proc_w = int(processed_size[0]), int(processed_size[1])
+    orig_h, orig_w = int(original_size[0]), int(original_size[1])
+
+    if scale_xy is not None and offset_xy is not None:
+        # 步骤一: 归一化 CxCyWH -> 处理图像素 CxCyWH
+        boxes = boxes * boxes.new_tensor(
+            (float(proc_w), float(proc_h), float(proc_w), float(proc_h))
+        )
+        # 步骤二: CxCyWH -> xyxy
+        xyxy = box_cxcywh_to_xyxy(boxes)
+        # 步骤三: 处理图像素 -> 原图像素 (反仿射)
+        scale = scale_xy.detach().to(xyxy).to(torch.float32).view(2)
+        offset = offset_xy.detach().to(xyxy).to(torch.float32).view(2)
+        safe_scale = torch.where(scale.abs() < 1e-6, torch.ones_like(scale), scale)
+        xyxy = (xyxy - offset.repeat(2)) / safe_scale.repeat(2)
+    else:
+        # 无元数据时退化为直接按原图尺寸反归一化
+        boxes = boxes * boxes.new_tensor(
+            (float(orig_w), float(orig_h), float(orig_w), float(orig_h))
+        )
+        xyxy = box_cxcywh_to_xyxy(boxes)
+
+    max_x = max(float(orig_w) - 1.0, 0.0)
+    max_y = max(float(orig_h) - 1.0, 0.0)
+    xyxy = xyxy.clone()
+    xyxy[..., 0].clamp_(min=0.0, max=max_x)
+    xyxy[..., 1].clamp_(min=0.0, max=max_y)
+    xyxy[..., 2].clamp_(min=0.0, max=max_x)
+    xyxy[..., 3].clamp_(min=0.0, max=max_y)
+    return xyxy
 
 CORE_LOSS_KEY = "core_loss"
 DEFAULT_SINGLE_STAGE_TRAINING_STAGE = "joint_counter_adaptation"
@@ -409,9 +509,11 @@ class Trainer:
         return {
             "foundation": [
                 "backbone",
+                # "backbone.language_backbone"
                 "geometry_encoder",
             ],
             "sam_branch": [
+                # "backbone.vision_backbone"
                 "transformer.encoder",
                 "dot_prod_scoring",
                 "instance_dot_prod_scoring",
@@ -1659,7 +1761,8 @@ class Trainer:
 
     def _get_val_visualization_dirs(self) -> Dict[str, str]:
         epoch_label = f"epoch_{self.epoch + 1:04d}"
-        stage_dir = self._get_stage_output_dir()
+        # stage_dir = self._get_stage_output_dir()
+        stage_dir = self.logging_conf.log_dir
         vis_dirs = {}
         if "point" in self.visualize_val_outputs:
             vis_dirs["point"] = os.path.join(
@@ -1704,6 +1807,7 @@ class Trainer:
             return
 
         vis_dirs = self._get_val_visualization_dirs()
+        processed_size = batch.img_batch.shape[-2:]
         for stage_outputs, stage_meta, stage_inputs, stage_targets in zip(
             find_stages, batch.find_metadatas, batch.find_inputs, batch.find_targets
         ):
@@ -1720,48 +1824,101 @@ class Trainer:
             # gt_points = stage_targets.points.detach().cpu().tolist()
             gt_points = stage_targets.points.detach()
 
-            for image_id, img_idx, text_id, gt_count, stage_result, gt_point in zip(
+            for sample_idx, (image_id, img_idx, text_id, gt_count, stage_result, gt_point) in enumerate(zip(
                 image_ids, img_indices, text_ids, gt_counts, stage_results, gt_points
-            ):
+            )):
                 image_id = int(image_id)
                 img_idx = int(img_idx)
                 text_id = int(text_id)
                 gt_count = int(gt_count)
-                if image_id in self._active_val_visual_image_ids:
-                    continue
-                self._active_val_visual_image_ids.add(image_id)
+                # if image_id in self._active_val_visual_image_ids:
+                #     continue
+                # self._active_val_visual_image_ids.add(image_id)
 
-                file_name = f"{image_id:06d}.png"
+                # file_name = f"{image_id:06d}.png"
                 raw_image = batch.raw_images[img_idx]
                 class_name = (
                     batch.find_text_batch[text_id]
                     if 0 <= text_id < len(batch.find_text_batch)
                     else ""
                 )
+
+                # 改动①：去重键带上 expression。之前只按 image_id 去重，
+                # 而同一张图的所有 expression 共享同一个 image_id，导致只有第一个能落盘。
+                vis_key = (image_id, class_name)
+                if vis_key in self._active_val_visual_image_ids:
+                    continue
+                self._active_val_visual_image_ids.add(vis_key)
+
+                # 改动②：输出路径增加 image 目录 + expression 子目录。
+                # image_dir = f"image_{image_id:06d}"
+                # expr_dir = self._expr_dir_name(class_name)
+                gt_points_raw = None
+                gt_bboxs_raw = None
+                if gt_count > 0:
+                    gt_points_raw = _normalized_gt_points_to_original(
+                        stage_targets.points_padded[sample_idx, :gt_count],
+                        processed_size=processed_size,
+                        original_size=stage_meta.original_size[sample_idx],
+                        scale_xy=(
+                            stage_meta.processed_scale_xy[sample_idx]
+                            if stage_meta.processed_scale_xy is not None
+                            else None
+                        ),
+                        offset_xy=(
+                            stage_meta.processed_offset_xy[sample_idx]
+                            if stage_meta.processed_offset_xy is not None
+                            else None
+                        ),
+                    )
+                    prompt_bboxs_raw = _normalized_gt_boxes_to_original(
+                        stage_inputs.input_boxes[:, sample_idx, :],
+                        valid_mask=~stage_inputs.input_boxes_mask[sample_idx].to(torch.bool),
+                        processed_size=processed_size,
+                        original_size=stage_meta.original_size[sample_idx],
+                        scale_xy=(stage_meta.processed_scale_xy[sample_idx]
+                                if stage_meta.processed_scale_xy is not None else None),
+                        offset_xy=(stage_meta.processed_offset_xy[sample_idx]
+                                if stage_meta.processed_offset_xy is not None else None),
+                    )
                 if "point" in vis_dirs:
                     visual_img_dir = os.path.join(vis_dirs["point"], f"{image_id:06d}")
                     makedir(visual_img_dir)
-                    save_visual_path = os.path.join(visual_img_dir, f"{class_name.replace(" ", "_").lower()}.png")
+                    pred_point_count = int(stage_result["pred_count"])
+                    save_visual_path = os.path.join(visual_img_dir, f"{class_name.replace(" ", "_").lower()}_pd_{pred_point_count}_gt_{gt_count}.png")
                     save_point_visualization(
                         raw_image,
                         stage_result["raw_pred_points"],
                         save_visual_path,
                         gt_count=gt_count,
-                        pred_count=int(stage_result["pred_count"]),
+                        pred_count=pred_point_count,
                         class_name=class_name,
-                        gt_points=gt_point,
+                        gt_points=gt_points_raw,
+                        prompt_bboxs=prompt_bboxs_raw, 
                     )
+
+                    # save_viusal_prompt_visualization(
+                    #     raw_image,
+                    #     stage_result["raw_pred_points"],
+                    #     save_visual_path,
+                    #     gt_count=gt_count,
+                    #     pred_count=pred_point_count,
+                    #     class_name=class_name,
+                    #     gt_points=gt_points_raw,
+                    #     prompt_bboxs=prompt_bboxs_raw,   # ← 参数名从 gt_bboxs 改为 prompt_bboxs
+                    # )
                 
                 if "density" in vis_dirs:
                     visual_img_dir = os.path.join(vis_dirs["density"], f"{image_id:06d}")
                     makedir(visual_img_dir)
-                    save_visual_path = os.path.join(visual_img_dir, f"{class_name.replace(" ", "_").lower()}.png")
+                    pred_density_count = stage_result["pred_count_density"]
+                    save_visual_path = os.path.join(visual_img_dir, f"{class_name.replace(" ", "_").lower()}_pd_{str(pred_density_count.item())}_gt_{gt_count}.png")
                     save_density_visualization(
                         raw_image,
                         stage_result["density"],
                         save_visual_path,
                         gt_count=gt_count,
-                        pred_count=int(stage_result["pred_count_density"]),
+                        pred_count=pred_density_count,
                         class_name=class_name,
                         alpha=0.5,
                     )
@@ -2740,6 +2897,13 @@ class Trainer:
         self.logger = Logger(self.logging_conf)
 
         self.model = instantiate(self.model_conf, _convert_="all")
+        task_setup = self.model_conf.get("task_setup", "tgc")
+        if task_setup == "fsc":
+            logging.info(f"Task Setup: Few Shot Counting.")
+        elif task_setup == "tgc":
+            logging.info(f"Task Setup: Text Guided Counting.")
+        else:
+            logging.info(f"Task Setup: Prompt with Visual Examplers & Text for Counting.")
 
         self.loss = None
         if self.loss_conf:

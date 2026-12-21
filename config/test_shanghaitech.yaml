@@ -1,10 +1,10 @@
 paths:
-  train_annotation_file: data/fsc147/train_split_expanded_by_class_fsc147d.json
-  val_annotation_file: /home/ps/datasets/CLOC/data/images/ShanghaiTech/part_a_test_human.json
+  train_annotation_file: /home/ps/datasets/FSC-147/train_fsc147.json
+  val_annotation_file: /home/ps/datasets/ShanghaiTech/test_part_a.json
   experiment_log_dir: exp/test_shanghaitech_pipcount
   bpe_path: null
   checkpoint_path: null
-  stage1_checkpoint_path: checkpoints/pipcount_fsc147.pt
+  stage1_checkpoint_path: checkpoints/pipcount_fsc147_text_prompt.pt
 trainer:
   _target_: train.trainer.Trainer
   skip_saving_ckpts: true
@@ -15,14 +15,13 @@ trainer:
   accelerator: cuda
   seed_value: 123
   val_epoch_freq: 1
-  visualize_val_every_n_epochs: 999
+  visualize_val_every_n_epochs: 1
   mode: val
   gradient_accumulation_steps: 1
   training_stage: joint_counter_adaptation
   train_foundation_encoder_lora: true
   lora_branch_base_lr: 0.001
   visualize_val_outputs: ["point", "density"]
-  # visualize_val_outputs: []
   distributed:
     backend: nccl
     find_unused_parameters: true
@@ -110,8 +109,8 @@ trainer:
         max_val_queries: 8
         training: true
         use_caching: false
-        img_folder: /home/datasets/ShanghaiTech/data/
-        ann_file: data/fsc147d/train_split_expanded_by_class_fsc147d.json
+        img_folder: /home/ps/datasets/FSC-147
+        ann_file: /home/ps/datasets/FSC-147/train_fsc147.json
         coco_json_loader:
           _target_: sam3.train.data.unified_json_loaders.UNIFIED_JSON_FROM_FILE
           _partial_: true
@@ -167,8 +166,8 @@ trainer:
         max_val_queries: 8
         training: false
         use_caching: false
-        img_folder: /home/ps/datasets/CLOC/data/
-        ann_file: /home/ps/datasets/CLOC/data/images/ShanghaiTech/part_a_test_human.json
+        img_folder: /home/ps/datasets/ShanghaiTech/data/
+        ann_file: /home/ps/datasets/ShanghaiTech/test_part_a.json
         coco_json_loader:
           _target_: sam3.train.data.unified_json_loaders.UNIFIED_JSON_FROM_FILE
           _partial_: true
@@ -213,7 +212,7 @@ trainer:
           postprocessor:
             _target_: eval.postprocessor.PostProcessor
             use_original_ids: false
-            score_threshold: 0.3
+            score_threshold: 0.23
             use_presence: false
             to_cpu: true
             peak_filter_enabled: false
@@ -256,7 +255,7 @@ trainer:
     save_freq: 0
     model_weight_initializer:
       _target_: sam3.train.utils.checkpoint_utils.ModelOnlyCheckpointInitializer
-      checkpoint_path: checkpoints/pipcount_fsc147.pt
+      checkpoint_path: checkpoints/pipcount_fsc147_text_prompt.pt
       strict: true
     resume_from: null
   logging:

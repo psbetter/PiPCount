@@ -126,6 +126,7 @@ def _create_vit_backbone(compile_mode=None):
         compile_mode=compile_mode,
     )
     # """Create DINOv3 with the original ViTDet feature interface."""
+    # return DINOv3(return_interm_layers=False, compile_mode=compile_mode)
     # from sam3.model.swin_backbone import SwinTrunk, build_swin_transformer
     # swin = build_swin_transformer(
     #     "swin_B_384_22k",
@@ -350,6 +351,7 @@ def _create_sam3_model(
     dot_prod_scoring,
     inst_interactive_predictor,
     eval_mode,
+    task_setup="tgc",
 ):
     """Create the SAM3 image model."""
     common_params = {
@@ -364,6 +366,7 @@ def _create_sam3_model(
         "use_instance_query": False,
         "multimask_output": True,
         "inst_interactive_predictor": inst_interactive_predictor,
+        "task_setup": task_setup,
     }
 
     matcher = None
@@ -686,6 +689,7 @@ def build_sam3_image_model(
     encoder_cross_attn_lora_alpha: int = 8,
     encoder_cross_attn_lora_dropout: float = 0.0,
     compile=False,
+    task_setup="tgc",
 ):
     """
     Build SAM3 image model
@@ -757,6 +761,7 @@ def build_sam3_image_model(
         dot_prod_scoring,
         inst_predictor,
         eval_mode,
+        task_setup,
     )
     ## 新添代码
     if checkpoint_path is None:

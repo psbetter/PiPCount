@@ -311,8 +311,8 @@ class CustomCocoDetectionAPI(VisionDataset):
 
             image_path = Path(img_metadata[i]["file_name"])
 
-            data_root = Path("/home/pengshun/datasets/CLOC/data")
-            # data_root = Path(self.root)
+            # data_root = Path("/home/pengshun/datasets/CLOC/data")
+            data_root = Path(self.root)
             image_rel = (
                 image_path.relative_to(data_root)
                 if image_path.is_absolute()

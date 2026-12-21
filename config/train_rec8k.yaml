@@ -1,6 +1,6 @@
 paths:
-  train_annotation_file: /home/ps/datasets/REC-8K/train_split_expanded_by_class.json
-  val_annotation_file: /home/ps/datasets/REC-8K/val_split_expanded_by_class.json
+  train_annotation_file: /home/ps/datasets/REC-8K/train_rec8k.json
+  val_annotation_file: /home/ps/datasets/REC-8K/val_rec8k.json
   experiment_log_dir: exp/train_rec8k_pipcount
   bpe_path: null
   checkpoint_path: null
@@ -23,7 +23,6 @@ trainer:
   train_foundation_encoder_lora: true
   lora_branch_base_lr: 0.001
   visualize_val_outputs: ["point", "density"]
-  # visualize_val_outputs: []
   distributed:
     backend: nccl
     find_unused_parameters: true
@@ -68,7 +67,7 @@ trainer:
             - _target_: sam3.train.transforms.basic_for_api.CropOrPadToSizeAPI
               size: 1008
               consistent_transform: false
-              random_crop: true
+              random_crop: false
               random_pad: true
             - _target_: sam3.train.transforms.basic_for_api.ToTensorAPI
             - _target_: sam3.train.transforms.basic_for_api.NormalizeAPI
@@ -116,7 +115,7 @@ trainer:
         training: true
         use_caching: false
         img_folder: /home/ps/datasets/REC-8K
-        ann_file: /home/ps/datasets/REC-8K/train_split_expanded_by_class.json
+        ann_file: /home/ps/datasets/REC-8K/train_rec8k.json
         coco_json_loader:
           _target_: sam3.train.data.unified_json_loaders.UNIFIED_JSON_FROM_FILE
           _partial_: true
@@ -173,7 +172,7 @@ trainer:
         training: false
         use_caching: false
         img_folder: /home/ps/datasets/REC-8K
-        ann_file: /home/ps/datasets/REC-8K/val_split_expanded_by_class.json
+        ann_file: /home/ps/datasets/REC-8K/val_rec8k.json
         coco_json_loader:
           _target_: sam3.train.data.unified_json_loaders.UNIFIED_JSON_FROM_FILE
           _partial_: true
@@ -184,7 +183,7 @@ trainer:
           class_name: __auto__
           prompt_text: __auto__
       shuffle: false
-      batch_size: 8
+      batch_size: 32
       num_workers: 2
       pin_memory: true
       drop_last: false
@@ -218,7 +217,7 @@ trainer:
           postprocessor:
             _target_: eval.postprocessor.PostProcessor
             use_original_ids: false
-            score_threshold: 0.6
+            score_threshold: 0.55
             use_presence: false
             to_cpu: true
             peak_filter_enabled: false
