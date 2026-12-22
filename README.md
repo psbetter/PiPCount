@@ -57,7 +57,7 @@ This repository introduces **PiPCount**, a point counter for open-world object c
 
 ### 2. Weight Preparation
 
-- 🔥 To **validate** the dataset, download `pipcount_fsc147_text_prompt.pt`, `pipcount_rec8k.pt` and other weights from [Google Drive](https://drive.google.com/drive/folders/18H28ZM0c9yQSsMuqZtEGGtJGANFZ53NW?usp=sharing) | [Hugging Face](https://huggingface.co/shunpeng0717/PiPCount/tree/main) | [ModelScope](https://www.modelscope.cn/models/shunpeng/PiPCount/files). After downloading, place the file at `./checkpoints`:
+- To **validate** the dataset, download `pipcount_fsc147_text_prompt.pt`, `pipcount_rec8k.pt` and other weights from [Google Drive](https://drive.google.com/drive/folders/18H28ZM0c9yQSsMuqZtEGGtJGANFZ53NW?usp=sharing) | [Hugging Face](https://huggingface.co/shunpeng0717/PiPCount/tree/main) | [ModelScope](https://www.modelscope.cn/models/shunpeng/PiPCount/files). After downloading, place the file at `./checkpoints`:
 
   ```text
   PiPCount
@@ -68,7 +68,7 @@ This repository introduces **PiPCount**, a point counter for open-world object c
   │  ├─pipcount_rec8k.pt
   ```
 
-- 💡 To **train or fine-tune** PiPCount from the SAM3 initialization, download the official `sam3.pt` from [Hugging Face](https://huggingface.co/facebook/sam3) or [ModelScope](https://www.modelscope.cn/models/facebook/sam3). After downloading, place it at `./pretrained`:
+- To **train** PiPCount from the SAM3 initialization, download the official `sam3.pt` from [Hugging Face](https://huggingface.co/facebook/sam3) | [ModelScope](https://www.modelscope.cn/models/facebook/sam3). After downloading, place it at `./pretrained`:
 
   ```text
   pretrained/sam3.pt
@@ -102,7 +102,7 @@ This repository introduces **PiPCount**, a point counter for open-world object c
   ...  
   ```
 
-- [Optinal] Generate density map for training on REC-8K, run the following command:
+- [Optinal] **Generate density map** for training on REC-8K, run the following command:
 
   ```bash
   cd ./utils
@@ -156,7 +156,7 @@ This repository introduces **PiPCount**, a point counter for open-world object c
 
   ```bash
   CUDA_VISIBLE_DEVICES=0 NUM_GPUS=1 CONFIG_PATH="config/test_carpk.yaml" bash test.sh
-  # part a as default , changing annotation file path for part b
+  # Part A as default, changing annotation file path for Part B
   CUDA_VISIBLE_DEVICES=0 NUM_GPUS=1 CONFIG_PATH="config/test_shanghaitech.yaml" bash test.sh
   ```
 
