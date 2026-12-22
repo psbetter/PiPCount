@@ -1,7 +1,7 @@
 <h1 align="center">PiPCount</h1>
 
 <p align="center">
-  <strong>PiPCount: Density-Point Feature Coupling for Open-World Counting</strong>
+  <strong>Density-Point Feature Coupling for Open-World Counting</strong>
 </p>
 
 <!-- <p align="center"> -->
@@ -33,6 +33,10 @@
 
 This repository introduces **PiPCount**, a point counter for open-world object counting. Given an image and a natural-language query or visual exampler prompts, PiPCount returns an instance-grounded set of target points.
 
+## Updates
+<!-- - **2026-12-24:** 📄 Our paper is available on arXiv: [PiPCount](https://arxiv.org/abs/2605.30846). -->
+- **2026-12-22:** ⌨️ Our code and model weights is released: [Google Drive](https://drive.google.com/drive/folders/18H28ZM0c9yQSsMuqZtEGGtJGANFZ53NW?usp=sharing) | [Hugging Face](https://huggingface.co/shunpeng0717/PiPCount/tree/main) | [ModelScope](https://www.modelscope.cn/models/shunpeng/PiPCount/files).
+
 ## Quick Start
 
 ### 1. Environment Setup
@@ -53,7 +57,7 @@ This repository introduces **PiPCount**, a point counter for open-world object c
 
 ### 2. Weight Preparation
 
-- 🔥 To **validate** the dataset, download `pipcount_fsc147_text_prompt.pt`, `pipcount_rec8k.pt` and other weights from [Google Drive](https://drive.google.com/drive/folders/18H28ZM0c9yQSsMuqZtEGGtJGANFZ53NW?usp=sharing). After downloading, place the file at `./checkpoints`:
+- 🔥 To **validate** the dataset, download `pipcount_fsc147_text_prompt.pt`, `pipcount_rec8k.pt` and other weights from [Google Drive](https://drive.google.com/drive/folders/18H28ZM0c9yQSsMuqZtEGGtJGANFZ53NW?usp=sharing) | [Hugging Face](https://huggingface.co/shunpeng0717/PiPCount/tree/main) | [ModelScope](https://www.modelscope.cn/models/shunpeng/PiPCount/files). After downloading, place the file at `./checkpoints`:
 
   ```text
   PiPCount
@@ -174,14 +178,14 @@ This repository introduces **PiPCount**, a point counter for open-world object c
   CUDA_VISIBLE_DEVICES=0 NUM_GPUS=1 CONFIG_PATH="config/test_fscd147_few_shot_crop.yaml" bash test.sh
   ```
 
-- Evaluation logs and point predictions are saved by default to:
+<!-- - Evaluation logs and point predictions are saved by default to:
 
   ```text
   exp/
   ├─train_fsc147_pipcount/
   │  ├─log.txt
   │  ├─predictions.json
-  ```
+  ``` -->
 
 <!-- ### 6. Others -->
 
