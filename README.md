@@ -33,7 +33,7 @@
 This repository introduces **PiPCount**, a point counter for open-world object counting. Given an image and a natural-language query or visual exampler prompts, PiPCount returns an instance-grounded set of target points.
 
 ## Updates
-- **2026-12-24:** 📄 Our paper is available on arXiv: [https://arxiv.org/abs/2612.36241](https://arxiv.org/abs/2612.36241).
+- **2026-12-23:** 📄 Our paper is available on arXiv: [https://arxiv.org/abs/2612.36241](https://arxiv.org/abs/2612.36241).
 - **2026-12-22:** ⌨️ Our code and model weights is released: [Google Drive](https://drive.google.com/drive/folders/18H28ZM0c9yQSsMuqZtEGGtJGANFZ53NW?usp=sharing) | [Hugging Face](https://huggingface.co/shunpeng0717/PiPCount/tree/main) | [ModelScope](https://www.modelscope.cn/models/shunpeng/PiPCount/files).
 
 ## Quick Start
