@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://arxiv.org/abs/2612.36241"><img src="https://img.shields.io/badge/arXiv-2605.30846-b31b1b" alt="arXiv Paper"></a>
+  <a href="https://arxiv.org/abs/2612.36241"><img src="https://img.shields.io/badge/arXiv-2612.36241-b31b1b" alt="arXiv Paper"></a>
   <a href="https://huggingface.co/shunpeng0717/PiPCount/tree/main"><img src="https://img.shields.io/badge/Hugging%20Face-Model-yellow" alt="Hugging Face Model"></a>
   <a href="https://huggingface.co/shunpeng0717/PiPCount/tree/main"><img src="https://img.shields.io/badge/ModelScope-Model-blue" alt="ModelScope Model"></a>
 </p>
