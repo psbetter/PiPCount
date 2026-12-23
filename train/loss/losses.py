@@ -126,65 +126,6 @@ class SpacingAwareHungarianMatcher(torch.nn.Module):
         return indices
 
 
-class HungarianMatcher(torch.nn.Module):
-
-    def __init__(self, cost_class: float = 1.0, cost_point: float = 1.0):
-        super().__init__()
-        self.cost_class = float(cost_class)
-        self.cost_point = float(cost_point)
-        self.last_unmatched_gt_before_repair = []
-        self.last_unmatched_gt_before_repair_avg = 0.0
-        assert self.cost_class != 0 or self.cost_point != 0, "all costs cant be 0"
-
-    @torch.no_grad()
-    def forward(self, outputs, targets):
-        pred_logits_all = _get_pred_logits(outputs)
-        pred_points_all = _get_pred_points(outputs)
-        bs, num_queries = pred_logits_all.shape[:2]
-        indices = []
-        unmatched_before_repair_per_batch = []
-
-        for b in range(bs):
-            pred_logits = pred_logits_all[b]
-            pred_points = pred_points_all[b]
-            tgt_labels = targets[b]["labels"]
-            tgt_points = targets[b]["point"]
-
-            num_pred = int(num_queries)
-            num_gt = int(tgt_points.shape[0])
-
-            if num_pred == 0 or num_gt == 0:
-                unmatched_before_repair_per_batch.append(float(num_gt))
-                indices.append(
-                    (
-                        torch.empty(0, dtype=torch.int64),
-                        torch.empty(0, dtype=torch.int64),
-                    )
-                )
-                continue
-
-            out_prob = pred_logits.softmax(-1)
-            cost_class = -out_prob[:, tgt_labels]
-            cost_point = torch.cdist(pred_points, tgt_points, p=2)
-            cost = self.cost_point * cost_point + self.cost_class * cost_class
-            row_ind, col_ind = linear_sum_assignment(cost.cpu().numpy())
-            unmatched_before_repair_per_batch.append(float(num_gt - len(col_ind)))
-            indices.append(
-                (
-                    torch.as_tensor(row_ind, dtype=torch.int64),
-                    torch.as_tensor(col_ind, dtype=torch.int64),
-                )
-            )
-
-        self.last_unmatched_gt_before_repair = unmatched_before_repair_per_batch
-        self.last_unmatched_gt_before_repair_avg = (
-            float(np.mean(unmatched_before_repair_per_batch))
-            if unmatched_before_repair_per_batch
-            else 0.0
-        )
-        return indices
-
-
 class PiPCountLoss(LossWithWeights):
     def __init__(
         self,

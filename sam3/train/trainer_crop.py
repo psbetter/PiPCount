@@ -1331,12 +1331,9 @@ class Trainer:
             active_param_names - pdc_param_names - lora_param_names
         )
         logging.info(
-            "LR_GROUPS rsc_lr=%.1e rsc_drop_epochs=%s rsc_or_encoder_params=%d "
+            "LR_GROUPS "
             "pdc_lr=%.1e pdc_drop_epochs=%s pdc_params=%d "
             "encoder_lora_lr=%.1e encoder_lora_params=%d",
-            SAM3_BRANCH_BASE_LR,
-            SAM3_BRANCH_DROP_EPOCHS,
-            rsc_or_encoder_param_count,
             P2P_BRANCH_BASE_LR,
             P2P_BRANCH_DROP_EPOCHS,
             len(pdc_param_names),

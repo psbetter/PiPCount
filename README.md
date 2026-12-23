@@ -4,12 +4,11 @@
   <strong>Density-Point Feature Coupling for Open-World Counting</strong>
 </p>
 
-<!-- <p align="center"> -->
-  <!-- <a href="https://mengqi-lei.github.io/count-anything-projectpage/"><img src="https://img.shields.io/badge/Project-Page-purple" alt="Project Page"></a> -->
-  <!-- <a href="https://huggingface.co/shunpeng0717/PiPCount/tree/main"><img src="https://img.shields.io/badge/Hugging%20Face-Model-yellow" alt="Hugging Face Model"></a> -->
-  <!-- <a href="https://arxiv.org/abs/2605.30846"><img src="https://img.shields.io/badge/arXiv-2605.30846-b31b1b" alt="arXiv Paper"></a> -->
-  <!-- <a href="assets/paper/Count-Anything.pdf"><img src="https://img.shields.io/badge/Paper-PDF-blue" alt="Paper PDF"></a> -->
-<!-- </p> -->
+<p align="center">
+  <a href="https://arxiv.org/abs/2612.36241"><img src="https://img.shields.io/badge/arXiv-2605.30846-b31b1b" alt="arXiv Paper"></a>
+  <a href="https://huggingface.co/shunpeng0717/PiPCount/tree/main"><img src="https://img.shields.io/badge/Hugging%20Face-Model-yellow" alt="Hugging Face Model"></a>
+  <a href="https://huggingface.co/shunpeng0717/PiPCount/tree/main"><img src="https://img.shields.io/badge/ModelScope-Model-blue" alt="ModelScope Model"></a>
+</p>
 
 <!-- <p align="center">
   <a href="README.md">English</a> |
@@ -34,7 +33,7 @@
 This repository introduces **PiPCount**, a point counter for open-world object counting. Given an image and a natural-language query or visual exampler prompts, PiPCount returns an instance-grounded set of target points.
 
 ## Updates
-<!-- - **2026-12-24:** 📄 Our paper is available on arXiv: [PiPCount](https://arxiv.org/abs/2605.30846). -->
+- **2026-12-24:** 📄 Our paper is available on arXiv: [https://arxiv.org/abs/2612.36241](https://arxiv.org/abs/2612.36241).
 - **2026-12-22:** ⌨️ Our code and model weights is released: [Google Drive](https://drive.google.com/drive/folders/18H28ZM0c9yQSsMuqZtEGGtJGANFZ53NW?usp=sharing) | [Hugging Face](https://huggingface.co/shunpeng0717/PiPCount/tree/main) | [ModelScope](https://www.modelscope.cn/models/shunpeng/PiPCount/files).
 
 ## Quick Start
@@ -192,15 +191,18 @@ This repository introduces **PiPCount**, a point counter for open-world object c
 
 
 
-<!-- ## Citation
+## Citation
 
 If you find our model useful in your research, please consider citing:
 
 ```bibtex
-@article{lei2026count_anything,
-  title={Count Anything},
-  author={Lei, Mengqi and Cheng, Shuokun and Bao, Wei and Du, Shaoyi and Yong, Jun-Hai and Li, Siqi and Gao, Yue},
-  journal={arXiv preprint arXiv:2605.30846},
-  year={2026}
+@misc{peng2026pipcountdensitypointfeaturecoupling,
+      title={PiPCount: Density-Point Feature Coupling for Open-World Counting}, 
+      author={Shun Peng and Guangyi Xiao and Hao Chen and Yi Kuang},
+      year={2026},
+      eprint={2612.36241},
+      archivePrefix={arXiv},
+      primaryClass={cs.CV},
+      url={https://arxiv.org/abs/2612.36241}, 
 }
-``` -->
+```
